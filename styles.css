@@ -58,26 +58,26 @@ body {
     flex-direction: column-reverse;
 }
 
-/* --- Controls Panel (Scaled down ~2pt) --- */
+/* --- Controls Panel --- */
 .controls-panel {
     background: var(--panel-bg);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 10px; /* Scaled down padding */
+    padding: 10px;
     backdrop-filter: blur(10px);
     display: flex;
     flex-direction: column;
-    gap: 8px; /* Scaled down gap */
+    gap: 8px;
     width: 300px;
     min-width: 260px;
 }
 
 .workspace.layout-bottom .controls-panel {
     width: 100%;
-    max-width: 600px; /* Constrain width when placed under the stage */
+    max-width: 600px;
 }
 
 .pane-title {
-    font-size: 0.75rem; /* Scaled down from 0.85rem (~2pt) */
+    font-size: 0.75rem;
     letter-spacing: 1.5px;
     border-bottom: 1px solid var(--accent-green);
     padding-bottom: 3px;
@@ -85,7 +85,7 @@ body {
     color: var(--accent-green);
 }
 
-/* Control Panel Tabs Header */
+/* --- Panel Navigation Tabs --- */
 .panel-tabs-nav {
     display: flex;
     gap: 4px;
@@ -101,7 +101,7 @@ body {
     color: var(--text-dim);
     font-family: 'Courier New', monospace;
     padding: 3px 4px;
-    font-size: 0.6rem; /* Scaled down */
+    font-size: 0.6rem;
     cursor: pointer;
     transition: all 0.2s;
     text-transform: uppercase;
@@ -126,7 +126,7 @@ body {
 }
 
 .stat-line {
-    font-size: 0.65rem; /* Scaled down from 0.75rem (~2pt) */
+    font-size: 0.65rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     padding: 2px 0;
     display: flex;
@@ -134,14 +134,14 @@ body {
     align-items: center;
 }
 
-/* Scaled down Button Styling */
+/* --- Buttons --- */
 .term-btn {
     background: transparent;
     border: 1px solid var(--frame-grey);
     color: white;
     font-family: 'Courier New', monospace;
-    padding: 3px 8px; /* Scaled down padding */
-    font-size: 0.65rem; /* Scaled down from 0.75rem (~2pt) */
+    padding: 3px 8px;
+    font-size: 0.65rem;
     cursor: pointer;
     transition: all 0.2s;
     text-transform: uppercase;
@@ -159,49 +159,7 @@ body {
     box-shadow: 0 0 8px rgba(66, 244, 133, 0.3) inset;
 }
 
-/* --- Center Stage (Square UI) --- */
-.stage-box {
-    background: #000;
-    border: 1px solid var(--frame-grey);
-    position: relative;
-    /* Force exact 1:1 Aspect Ratio square */
-    width: 100%;
-    max-width: 600px;
-    aspect-ratio: 1 / 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 0 15px rgba(0, 0, 0, 0.8);
-}
-
-canvas {
-    width: 100% !important;
-    height: 100% !important;
-    display: block;
-}
-
-.hidden {
-    display: none !important;
-}
-
-/* --- Global Entropy-Style Scrollbars --- */
-::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-::-webkit-scrollbar-track {
-    background: #000;
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-::-webkit-scrollbar-thumb {
-    background: #222;
-    border: 1px solid rgba(66, 244, 133, 0.2);
-}
-::-webkit-scrollbar-thumb:hover {
-    background: var(--accent-green);
-}
-
-/* Pattern Tab Specific Compact Terminal Layout */
+/* --- Pattern Input & Explorer Unit Layout --- */
 .pattern-grid-inputs {
     display: flex;
     gap: 6px;
@@ -232,6 +190,7 @@ canvas {
     resize: none;
     height: 60px;
     outline: none;
+    word-break: break-all;
 }
 
 .pattern-textarea:focus {
@@ -246,12 +205,63 @@ canvas {
     margin-bottom: 6px;
 }
 
+.preview-canvas-container {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 90px;
+    flex-shrink: 0;
+}
+
 .preview-canvas-frame {
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: #000;
     width: 90px;
     height: 90px;
-    flex-shrink: 0;
+}
+
+.preview-canvas-frame canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.playback-controls {
+    display: flex;
+    gap: 2px;
+    width: 100%;
+}
+
+.ctrl-btn {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: var(--accent-green);
+    font-family: monospace;
+    font-size: 0.65rem;
+    padding: 2px 0;
+    cursor: pointer;
+    text-align: center;
+    line-height: 1;
+}
+
+.ctrl-btn:hover {
+    background: rgba(66, 244, 133, 0.15);
+    border-color: var(--accent-green);
+}
+
+.speed-control-box {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 2px;
+}
+
+.speed-control-box label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.5rem;
+    color: var(--text-dim);
 }
 
 .explorer-stats {
@@ -261,108 +271,43 @@ canvas {
     gap: 1px;
 }
 
-        /* Pattern Tab Specific Compact Terminal Layout */
-        .pattern-grid-inputs {
-            display: flex;
-            gap: 6px;
-            margin-bottom: 8px;
-        }
+/* --- Center Stage Viewport (Square 1:1) --- */
+.stage-box {
+    background: #000;
+    border: 1px solid var(--frame-grey);
+    position: relative;
+    width: 100%;
+    max-width: 600px;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 15px rgba(0, 0, 0, 0.8);
+}
 
-        .pattern-input-box {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
+canvas {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+}
 
-        .pattern-input-label {
-            font-size: 0.55rem;
-            color: var(--text-dim);
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-        }
+.hidden {
+    display: none !important;
+}
 
-        .pattern-textarea {
-            background: rgba(0, 0, 0, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: var(--accent-green);
-            font-family: 'Courier New', monospace;
-            font-size: 0.58rem;
-            padding: 4px;
-            resize: none;
-            height: 60px;
-            outline: none;
-            word-break: break-all;
-        }
-
-        .pattern-textarea:focus {
-            border-color: var(--accent-green);
-            box-shadow: 0 0 5px rgba(66, 244, 133, 0.2);
-        }
-
-        .explorer-unit-box {
-            display: flex;
-            gap: 8px;
-            align-items: flex-start;
-            margin-bottom: 6px;
-        }
-
-        .preview-canvas-container {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            width: 90px;
-            flex-shrink: 0;
-        }
-
-        .preview-canvas-frame {
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            background: #000;
-            width: 90px;
-            height: 90px;
-        }
-
-        .playback-controls {
-            display: flex;
-            gap: 2px;
-            width: 100%;
-        }
-
-        .ctrl-btn {
-            flex: 1;
-            background: rgba(0, 0, 0, 0.8);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            color: var(--accent-green);
-            font-family: monospace;
-            font-size: 0.65rem;
-            padding: 2px 0;
-            cursor: pointer;
-            text-align: center;
-            line-height: 1;
-        }
-
-        .ctrl-btn:hover {
-            background: rgba(66, 244, 133, 0.15);
-            border-color: var(--accent-green);
-        }
-
-        .speed-control-box {
-            display: flex;
-            flex-direction: column;
-            gap: 1px;
-            margin-top: 2px;
-        }
-
-        .speed-control-box label {
-            display: flex;
-            justify-content: space-between;
-            font-size: 0.5rem;
-            color: var(--text-dim);
-        }
-
-        .explorer-stats {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 1px;
-        }
+/* --- Scrollbars --- */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: #000;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+::-webkit-scrollbar-thumb {
+    background: #222;
+    border: 1px solid rgba(66, 244, 133, 0.2);
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--accent-green);
+}

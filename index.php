@@ -13,13 +13,13 @@
     
     <!-- Three.js (CDN for quick prototyping) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
     <script src="js/sha256.js"></script>
     <script src="js/gol.js"></script>
     <script src="js/rle_parser.js"></script>
 
     <link rel="stylesheet" href="styles.css">
-    <style></style>
 </head>
 <body>
 
@@ -85,7 +85,7 @@
                     <div class="explorer-unit-box">
                         <div class="preview-canvas-container">
                             <div class="preview-canvas-frame">
-                                <canvas id="preview-canvas-1"></canvas>
+                                <canvas id="preview-canvas-1" width="90" height="90"></canvas>
                             </div>
                             
                             <!-- Playback Control Toolbar -->
@@ -140,7 +140,7 @@
                     <div class="explorer-unit-box">
                         <div class="preview-canvas-container">
                             <div class="preview-canvas-frame">
-                                <canvas id="preview-canvas-2"></canvas>
+                                <canvas id="preview-canvas-2" width="90" height="90"></canvas>
                             </div>
                             
                             <!-- Playback Control Toolbar -->
@@ -227,9 +227,20 @@
         let p2Timer = null;
 
         window.addEventListener('DOMContentLoaded', () => {
+            initPreviewCanvases();
             p1Engine = new LifeEngine('preview-canvas-1', GRID_SIZE);
             p2Engine = new LifeEngine('preview-canvas-2', GRID_SIZE);
         });
+
+        function initPreviewCanvases() {
+            ['preview-canvas-1', 'preview-canvas-2'].forEach(id => {
+                const canvas = document.getElementById(id);
+                if (canvas) {
+                    canvas.width = 90;
+                    canvas.height = 90;
+                }
+            });
+        }
 
         document.getElementById('speed-control').addEventListener('input', (e) => {
             speed = e.target.value * 0.01;
@@ -245,6 +256,13 @@
 
             document.getElementById(tabId).classList.remove('hidden');
             btnElement.classList.add('active-tab');
+
+            // Force draw when switching to tabs to prevent hidden canvas render issues
+            if (tabId === 'tab-ptrn1' && p1Engine) {
+                p1Engine.render();
+            } else if (tabId === 'tab-ptrn2' && p2Engine) {
+                p2Engine.render();
+            }
         }
 
         // --- Layout Switching ---
@@ -381,6 +399,7 @@
             
             if (engine && binaryVal.length > 0) {
                 engine.resetToOrigin(binaryVal);
+                engine.render();
                 updatePatternTelemetry(id, engine);
             }
         }
@@ -395,6 +414,7 @@
             const engine = patternId === 1 ? p1Engine : p2Engine;
             if (engine && binaryVal.length > 0) {
                 engine.loadFromBinary(binaryVal);
+                engine.render();
                 updatePatternTelemetry(patternId, engine);
             }
         }
@@ -408,6 +428,7 @@
             const engine = patternId === 1 ? p1Engine : p2Engine;
             if (engine && binaryVal.length > 0) {
                 engine.loadFromBinary(binaryVal);
+                engine.render();
                 updatePatternTelemetry(patternId, engine);
             }
         }
@@ -448,34 +469,95 @@
             requestAnimationFrame(draw2D);
         }
 
-        // --- 3D Three.js Engine Setup ---
+        // --- 3D Three.js Engine Setup with OrbitControls & Dual Grids ---
         const container3D = document.getElementById('canvas-3d-container');
         const scene = new THREE.Scene();
-        
-        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
-        camera.position.z = 5;
 
+        // Camera Setup
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+        camera.position.set(0, 15, 25);
+
+        // WebGL Renderer
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(container3D.clientWidth || 400, container3D.clientHeight || 400);
         container3D.appendChild(renderer.domElement);
 
-        // Terminal-style Wireframe Cube
-        const geometry = new THREE.BoxGeometry(1.8, 1.8, 1.8);
-        const material = new THREE.MeshBasicMaterial({
-            color: 0x42f485,
-            wireframe: true
-        });
-        const cube = new THREE.Mesh(geometry, material);
-        scene.add(cube);
+        // OrbitControls Init
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
 
+        // Helper to create hollow cell rings
+        function createHollowGrid(gridSize, spacing, ringRadius, ringThickness) {
+            const gridGroup = new THREE.Group();
+
+            // 1. Add faint blue-grey GridHelper background
+            const gridLength = gridSize * spacing;
+            const gridHelper = new THREE.GridHelper(gridLength, gridSize, 0x4a6572, 0x2c3e50);
+            // GridHelper sits on the XZ plane by default
+            gridGroup.add(gridHelper);
+
+            // 2. Ring Geometry (RingBufferGeometry: innerRadius, outerRadius, thetaSegments)
+            const ringGeo = new THREE.RingGeometry(
+                ringRadius - ringThickness, 
+                ringRadius, 
+                32
+            );
+            // Neutral grey material for empty/hollow state
+            const ringMat = new THREE.MeshBasicMaterial({ 
+                color: 0x888888, 
+                side: THREE.DoubleSide 
+            });
+
+            const halfLength = gridLength / 2;
+            const offset = spacing / 2;
+
+            // Instantiate hollow rings for each cell position (16x16)
+            for (let row = 0; row < gridSize; row++) {
+                for (let col = 0; col < gridSize; col++) {
+                    const mesh = new THREE.Mesh(ringGeo, ringMat);
+
+                    // Lay ring flat facing upward along the grid plane (X-Z)
+                    mesh.rotation.x = Math.PI / 2;
+
+                    // Compute center coordinates for each cell
+                    mesh.position.x = -halfLength + offset + col * spacing;
+                    mesh.position.z = -halfLength + offset + row * spacing;
+                    mesh.position.y = 0.01; // Slight offset above grid lines to avoid z-fighting
+
+                    gridGroup.add(mesh);
+                }
+            }
+
+            return gridGroup;
+        }
+
+        // Instantiate Dual Grids (Pattern 1 and Pattern 2)
+        const GRID_CELLS = 16;
+        const SPACING = 1;
+        const RING_RADIUS = 0.38;
+        const RING_THICKNESS = 0.06;
+
+        // Pattern Grid 1 (Positioned slightly to the left)
+        const grid1 = createHollowGrid(GRID_CELLS, SPACING, RING_RADIUS, RING_THICKNESS);
+        grid1.position.x = -9;
+        scene.add(grid1);
+
+        // Pattern Grid 2 (Positioned slightly to the right)
+        const grid2 = createHollowGrid(GRID_CELLS, SPACING, RING_RADIUS, RING_THICKNESS);
+        grid2.position.x = 9;
+        scene.add(grid2);
+
+        // --- Animation Loop ---
         function animate3D() {
             requestAnimationFrame(animate3D);
             if (currentMode === '3d') {
-                cube.rotation.x += speed;
-                cube.rotation.y += speed;
+                controls.update(); // Required for smooth damping
                 renderer.render(scene, camera);
             }
         }
+
+        /* GLOBAL HELPER FUNCTIONS */
 
         function onWindowResize3D() {
             const width = container3D.clientWidth;
@@ -491,7 +573,8 @@
             if (currentMode === '2d') {
                 angle2D += 1.5;
             } else {
-                cube.rotation.z += 1.5;
+                grid1.rotation.y += 0.2;
+                grid2.rotation.y += 0.2;
             }
         }
 

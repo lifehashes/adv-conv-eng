@@ -3,7 +3,8 @@ class LifeEngine {
         this.canvas = document.getElementById(canvasId);
         this.ctx = this.canvas.getContext('2d');
 
-        const size = this.canvas.offsetWidth; 
+        // Fallback to canvas attribute or CSS width if offsetWidth is 0 (hidden tab)
+        const size = this.canvas.offsetWidth || this.canvas.width || 90; 
         this.canvas.width = size;
         this.canvas.height = size;
 
@@ -23,7 +24,6 @@ class LifeEngine {
         this.peakMap = Array.from({ length: this.n }, () => Array(this.n).fill(0));
         this.density = [];
         this.terminal = null;
-
     }
 
     getBinaryString() {
@@ -37,7 +37,6 @@ class LifeEngine {
 
     // Fill the grid from your 256-bit binary string (or any length n*n)
     loadFromBinary(binaryString) {
-
         this.iteration = 0;
         this.history.clear();
         this.isActive = true;
@@ -163,6 +162,11 @@ class LifeEngine {
     }
 
     render() {
+        // Ensure dimensions are valid upon rendering (handles tab switches)
+        if (this.canvas.offsetWidth > 0 && this.canvas.width !== this.canvas.offsetWidth) {
+            this.canvas.width = this.canvas.offsetWidth;
+            this.canvas.height = this.canvas.offsetWidth;
+        }
 
         const cellSize = this.canvas.width / this.n;
         const radius = (cellSize / 2) * 0.8; // 80% of half-cell width for spacing
@@ -190,7 +194,6 @@ class LifeEngine {
         }
         // Reset shadow so it doesn't affect other drawing operations
         this.ctx.shadowBlur = 0;
-        
     }
 
     getPopulationCount() {
@@ -224,5 +227,4 @@ class LifeEngine {
         this.density = [this.getPopulationCount()];
         this.render();
     }
-
 }
