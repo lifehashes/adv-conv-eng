@@ -12,7 +12,7 @@
     <title>TERMINAL_STAGE // PROJECT_FOUNDRY</title>
     
     <!-- Three.js (CDN for quick prototyping) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
     <script src="js/sha256.js"></script>
@@ -469,13 +469,13 @@
             requestAnimationFrame(draw2D);
         }
 
-        // --- 3D Three.js Engine Setup with OrbitControls & Dual Grids ---
+        // --- 3D Three.js Engine Setup with OrbitControls & Stacked Dual Grids ---
         const container3D = document.getElementById('canvas-3d-container');
         const scene = new THREE.Scene();
 
         // Camera Setup
         const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
-        camera.position.set(0, 15, 25);
+        camera.position.set(0, 20, 30);
 
         // WebGL Renderer
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -494,19 +494,21 @@
             // 1. Add faint blue-grey GridHelper background
             const gridLength = gridSize * spacing;
             const gridHelper = new THREE.GridHelper(gridLength, gridSize, 0x4a6572, 0x2c3e50);
-            // GridHelper sits on the XZ plane by default
             gridGroup.add(gridHelper);
 
-            // 2. Ring Geometry (RingBufferGeometry: innerRadius, outerRadius, thetaSegments)
+            // 2. Ring Geometry
             const ringGeo = new THREE.RingGeometry(
                 ringRadius - ringThickness, 
                 ringRadius, 
                 32
             );
-            // Neutral grey material for empty/hollow state
+            
+            // Semi-transparent neutral grey material
             const ringMat = new THREE.MeshBasicMaterial({ 
                 color: 0x888888, 
-                side: THREE.DoubleSide 
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.4 
             });
 
             const halfLength = gridLength / 2;
@@ -523,7 +525,7 @@
                     // Compute center coordinates for each cell
                     mesh.position.x = -halfLength + offset + col * spacing;
                     mesh.position.z = -halfLength + offset + row * spacing;
-                    mesh.position.y = 0.01; // Slight offset above grid lines to avoid z-fighting
+                    mesh.position.y = 0.01; // Avoid z-fighting with grid lines
 
                     gridGroup.add(mesh);
                 }
@@ -532,27 +534,27 @@
             return gridGroup;
         }
 
-        // Instantiate Dual Grids (Pattern 1 and Pattern 2)
-        const GRID_CELLS = 16;
-        const SPACING = 1;
-        const RING_RADIUS = 0.38;
-        const RING_THICKNESS = 0.06;
+        // Instantiate Stacked Grids
+        const GRID_CELLS = 64;
+        const SPACING = .25;
+        const RING_RADIUS = 0.09;
+        const RING_THICKNESS = 0.015;
 
-        // Pattern Grid 1 (Positioned slightly to the left)
+        // Lower Layer (Pattern 1)
         const grid1 = createHollowGrid(GRID_CELLS, SPACING, RING_RADIUS, RING_THICKNESS);
-        grid1.position.x = -9;
+        grid1.position.set(0, -2, 0);
         scene.add(grid1);
 
-        // Pattern Grid 2 (Positioned slightly to the right)
+        // Upper Layer (Pattern 2)
         const grid2 = createHollowGrid(GRID_CELLS, SPACING, RING_RADIUS, RING_THICKNESS);
-        grid2.position.x = 9;
+        grid2.position.set(0, 2, 0);
         scene.add(grid2);
 
         // --- Animation Loop ---
         function animate3D() {
             requestAnimationFrame(animate3D);
             if (currentMode === '3d') {
-                controls.update(); // Required for smooth damping
+                controls.update();
                 renderer.render(scene, camera);
             }
         }
