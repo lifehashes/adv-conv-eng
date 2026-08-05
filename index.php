@@ -11,7 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TERMINAL_STAGE // PROJECT_FOUNDRY</title>
     
-    <!-- Three.js (CDN for quick prototyping) -->
+    <!-- Three.js CDN -->
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
@@ -230,6 +230,7 @@
             initPreviewCanvases();
             p1Engine = new LifeEngine('preview-canvas-1', GRID_SIZE);
             p2Engine = new LifeEngine('preview-canvas-2', GRID_SIZE);
+            console.log('[INIT] LifeEngines initialized:', { p1Engine, p2Engine });
         });
 
         function initPreviewCanvases() {
@@ -286,6 +287,7 @@
 
         // --- Engine Switching (2D Canvas <-> 3D Three.js) ---
         function switchEngine(mode) {
+            console.log(`[ENGINE] Switching mode to: ${mode}`);
             if (currentMode === mode) return;
             currentMode = mode;
 
@@ -309,6 +311,9 @@
                 modeIndicator.innerText = '3D_THREE_JS';
                 
                 onWindowResize3D();
+                syncTopPlane3D(); // Sync 3D grid live upon mode switch
+                resetBottomPlaneCharges();
+                syncBottomPlane3D();
             }
         }
 
@@ -352,12 +357,18 @@
 
         // --- Playback Control Functions ---
         function stepPattern(id) {
+            console.log(`[STEP] Stepping pattern ${id}`);
             const engine = id === 1 ? p1Engine : p2Engine;
-            if (!engine || !engine.isActive) return;
+            if (!engine || !engine.isActive) {
+                console.warn(`[STEP] Pattern ${id} engine non-active or null`);
+                return;
+            }
 
             const stillActive = engine.computeNextGeneration();
             engine.render();
             updatePatternTelemetry(id, engine);
+            syncTopPlane3D();
+            syncBottomPlane3D();
 
             if (!stillActive) {
                 pausePattern(id);
@@ -401,11 +412,15 @@
                 engine.resetToOrigin(binaryVal);
                 engine.render();
                 updatePatternTelemetry(id, engine);
+                syncTopPlane3D();
+                resetBottomPlaneCharges();
+                syncBottomPlane3D();
             }
         }
 
         // --- Pattern Text Inputs Handlers ---
         function onBinaryInput(patternId) {
+            console.log(`[INPUT] Binary input received for Pattern ${patternId}`);
             pausePattern(patternId);
             const binaryVal = document.getElementById(`ptrn${patternId}-binary`).value.replace(/[^01]/g, '');
             const rleVal = RLEParser.binaryToRLE(binaryVal);
@@ -416,10 +431,16 @@
                 engine.loadFromBinary(binaryVal);
                 engine.render();
                 updatePatternTelemetry(patternId, engine);
+                syncTopPlane3D();
+                resetBottomPlaneCharges();
+                syncBottomPlane3D();
+            } else {
+                console.warn(`[INPUT] Pattern ${patternId} binary string is empty or engine not ready`);
             }
         }
 
         function onRLEInput(patternId) {
+            console.log(`[INPUT] RLE input received for Pattern ${patternId}`);
             pausePattern(patternId);
             const rleVal = document.getElementById(`ptrn${patternId}-rle`).value;
             const binaryVal = RLEParser.parseToBinary(rleVal, GRID_SIZE);
@@ -430,6 +451,11 @@
                 engine.loadFromBinary(binaryVal);
                 engine.render();
                 updatePatternTelemetry(patternId, engine);
+                syncTopPlane3D();
+                resetBottomPlaneCharges();
+                syncBottomPlane3D();
+            } else {
+                console.warn(`[INPUT] Pattern ${patternId} parsed binary string empty or engine not ready`);
             }
         }
 
@@ -477,6 +503,14 @@
         const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
         camera.position.set(0, 20, 30);
 
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(20, 40, 20);
+        scene.add(dirLight);
+
         // WebGL Renderer
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(container3D.clientWidth || 400, container3D.clientHeight || 400);
@@ -487,47 +521,59 @@
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
 
-        // Helper to create hollow cell rings
+        // Helper to create hollow cell rings with stateful inner fill meshes
         function createHollowGrid(gridSize, spacing, ringRadius, ringThickness) {
             const gridGroup = new THREE.Group();
+            gridGroup.userData.cellFills = [];
 
-            // 1. Add faint blue-grey GridHelper background
             const gridLength = gridSize * spacing;
             const gridHelper = new THREE.GridHelper(gridLength, gridSize, 0x4a6572, 0x2c3e50);
             gridGroup.add(gridHelper);
 
-            // 2. Ring Geometry
-            const ringGeo = new THREE.RingGeometry(
-                ringRadius - ringThickness, 
-                ringRadius, 
-                32
-            );
-            
-            // Semi-transparent neutral grey material
+            const ringGeo = new THREE.RingGeometry(ringRadius - ringThickness, ringRadius, 16);
+            // Replace flat circle with a small 3D Box for distinct rendering
+            const fillGeo = new THREE.BoxGeometry(spacing * 0.7, 0.08, spacing * 0.7);
+
             const ringMat = new THREE.MeshBasicMaterial({ 
                 color: 0x888888, 
                 side: THREE.DoubleSide,
                 transparent: true,
-                opacity: 0.4 
+                opacity: 0.3 
             });
 
             const halfLength = gridLength / 2;
             const offset = spacing / 2;
 
-            // Instantiate hollow rings for each cell position (16x16)
             for (let row = 0; row < gridSize; row++) {
+                gridGroup.userData.cellFills[row] = [];
                 for (let col = 0; col < gridSize; col++) {
-                    const mesh = new THREE.Mesh(ringGeo, ringMat);
+                    const cellGroup = new THREE.Group();
 
-                    // Lay ring flat facing upward along the grid plane (X-Z)
-                    mesh.rotation.x = Math.PI / 2;
+                    // Hollow Rim Mesh
+                    const rimMesh = new THREE.Mesh(ringGeo, ringMat);
+                    rimMesh.rotation.x = -Math.PI / 2;
+                    cellGroup.add(rimMesh);
 
-                    // Compute center coordinates for each cell
-                    mesh.position.x = -halfLength + offset + col * spacing;
-                    mesh.position.z = -halfLength + offset + row * spacing;
-                    mesh.position.y = 0.01; // Avoid z-fighting with grid lines
+                    // Inner Stateful Mesh
+                    const fillMat = new THREE.MeshBasicMaterial({ 
+                        color: 0xffffff, 
+                        visible: true,
+                        transparent: true,
+                        opacity: 1.0
+                    });
 
-                    gridGroup.add(mesh);
+                    const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+                    // Elevate box so it sits right on top of the grid plane
+                    fillMesh.position.y = 0.04; 
+                    cellGroup.add(fillMesh);
+
+                    gridGroup.userData.cellFills[row][col] = fillMesh;
+
+                    cellGroup.position.x = -halfLength + offset + col * spacing;
+                    cellGroup.position.z = -halfLength + offset + row * spacing;
+                    cellGroup.position.y = 0.01;
+
+                    gridGroup.add(cellGroup);
                 }
             }
 
@@ -536,19 +582,146 @@
 
         // Instantiate Stacked Grids
         const GRID_CELLS = 64;
-        const SPACING = .25;
+        const SPACING = 0.25;
         const RING_RADIUS = 0.09;
         const RING_THICKNESS = 0.015;
 
-        // Lower Layer (Pattern 1)
+        // Global charge matrix for persistent accumulation on the bottom plane (64x64)
+        const grid1Charges = Array.from({ length: GRID_CELLS }, () => new Float32Array(GRID_CELLS));
+
+        // Lower Layer (Grid 1)
         const grid1 = createHollowGrid(GRID_CELLS, SPACING, RING_RADIUS, RING_THICKNESS);
         grid1.position.set(0, -2, 0);
         scene.add(grid1);
 
-        // Upper Layer (Pattern 2)
+        // Upper Layer (Grid 2 - Active Pattern Canvas)
         const grid2 = createHollowGrid(GRID_CELLS, SPACING, RING_RADIUS, RING_THICKNESS);
         grid2.position.set(0, 2, 0);
         scene.add(grid2);
+
+        // Helper: Derive Intrinsic Hex Color from LifeEngine SHA256 Origin Hash
+        function getEngineColor(engine, defaultHex) {
+            if (engine && engine.intrinsicColor) {
+                return engine.intrinsicColor;
+            }
+            return defaultHex;
+        }
+
+        // Function to update pattern fills on the top plane (grid2)
+        function syncTopPlane3D() {
+            if (!grid2 || !grid2.userData.cellFills) return;
+
+            // 1. Clear active state
+            for (let r = 0; r < GRID_CELLS; r++) {
+                for (let c = 0; c < GRID_CELLS; c++) {
+                    grid2.userData.cellFills[r][c].visible = false;
+                }
+            }
+
+            const startCol = Math.floor((GRID_CELLS - 16) / 2);
+            const p1RowOffset = 0;
+            const p2RowOffset = GRID_CELLS - 16;
+
+            // Direct color conversion from intrinsic hex strings
+            const hex1 = getEngineColor(p1Engine, '#ff9d00');
+            const hex2 = getEngineColor(p2Engine, '#0288d1');
+
+            // 2. Pattern 1
+            if (p1Engine && p1Engine.grid) {
+                for (let r = 0; r < 16; r++) {
+                    for (let c = 0; c < 16; c++) {
+                        if (p1Engine.grid[r][c] === 1) {
+                            // console.log(`P1[${r}][${c}]->tG[${p1RowOffset + r}][${startCol + c}],${hex1}`);
+                            const mesh = grid2.userData.cellFills[p1RowOffset + r][startCol + c];
+                            mesh.material.color.setStyle(hex1);
+                            mesh.visible = true;
+                        }
+                    }
+                }
+            }
+
+            // 3. Pattern 2
+            if (p2Engine && p2Engine.grid) {
+                for (let r = 0; r < 16; r++) {
+                    for (let c = 0; c < 16; c++) {
+                        if (p2Engine.grid[r][c] === 1) {
+                            const mesh = grid2.userData.cellFills[p2RowOffset + r][startCol + c];
+                            mesh.material.color.setStyle(hex2);
+                            mesh.visible = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Function to update charge accumulation and visual opacity on the bottom plane (grid1)
+        function syncBottomPlane3D() {
+            if (!grid1 || !grid1.userData.cellFills) return;
+
+            const startCol = Math.floor((GRID_CELLS - 16) / 2);
+            const p1RowOffset = 0;
+            const p2RowOffset = GRID_CELLS - 16;
+
+            const hex1 = getEngineColor(p1Engine, '#ff9d00'); // Positive charge color
+            const hex2 = getEngineColor(p2Engine, '#0288d1'); // Negative charge color
+
+            // 1. Accumulate +0.1 charge for alive cells in Pattern 1
+            if (p1Engine && p1Engine.grid) {
+                for (let r = 0; r < 16; r++) {
+                    for (let c = 0; c < 16; c++) {
+                        if (p1Engine.grid[r][c] === 1) {
+                            const targetRow = p1RowOffset + r;
+                            const targetCol = startCol + c;
+                            grid1Charges[targetRow][targetCol] += 0.1;
+                        }
+                    }
+                }
+            }
+
+            // 2. Accumulate -0.1 charge for alive cells in Pattern 2
+            if (p2Engine && p2Engine.grid) {
+                for (let r = 0; r < 16; r++) {
+                    for (let c = 0; c < 16; c++) {
+                        if (p2Engine.grid[r][c] === 1) {
+                            const targetRow = p2RowOffset + r;
+                            const targetCol = startCol + c;
+                            grid1Charges[targetRow][targetCol] -= 0.1;
+                        }
+                    }
+                }
+            }
+
+            // 3. Render charges to 3D Mesh Opacities on Bottom Plane
+            for (let r = 0; r < GRID_CELLS; r++) {
+                for (let c = 0; c < GRID_CELLS; c++) {
+                    const charge = grid1Charges[r][c];
+                    const mesh = grid1.userData.cellFills[r][c];
+
+                    if (Math.abs(charge) < 0.001) {
+                        // Uncharged cell remains hidden
+                        mesh.visible = false;
+                    } else {
+                        mesh.visible = true;
+                        
+                        // Color depending on net polarity
+                        const activeHex = charge > 0 ? hex1 : hex2;
+                        mesh.material.color.setStyle(activeHex);
+
+                        // Magnitude determines opacity: 0.1 charge = 0.1 opacity; >= 1.0 = fully opaque
+                        const magnitude = Math.abs(charge);
+                        mesh.material.opacity = Math.min(magnitude, 1.0);
+                    }
+                }
+            }
+        }
+
+        // Helper to zero out the charge matrix
+        function resetBottomPlaneCharges() {
+            for (let r = 0; r < GRID_CELLS; r++) {
+                grid1Charges[r].fill(0);
+            }
+            syncBottomPlane3D();
+        }
 
         // --- Animation Loop ---
         function animate3D() {
