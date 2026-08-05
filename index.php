@@ -13,7 +13,11 @@
     
     <!-- Three.js (CDN for quick prototyping) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    
+
+    <script src="js/sha256.js"></script>
+    <script src="js/gol.js"></script>
+    <script src="js/rle_parser.js"></script>
+
     <link rel="stylesheet" href="styles.css">
     <style></style>
 </head>
@@ -30,38 +34,166 @@
         <!-- Main Workspace -->
         <div id="workspace" class="workspace layout-left">
             
-            <!-- Dynamic Controls Panel -->
+            <!-- Dynamic Tabbed Controls Panel -->
             <div class="controls-panel">
                 <div class="pane-title">CONTROL_MODULE</div>
+
+                <!-- Navigation Tabs -->
+                <div class="panel-tabs-nav">
+                    <button class="tab-btn active-tab" onclick="switchTab('tab-params', this)">PARAMS</button>
+                    <button class="tab-btn" onclick="switchTab('tab-ptrn1', this)">PTRN 1</button>
+                    <button class="tab-btn" onclick="switchTab('tab-ptrn2', this)">PTRN 2</button>
+                    <button class="tab-btn" onclick="switchTab('tab-render', this)">RENDER</button>
+                </div>
                 
-                <div class="stat-line">
-                    <span>RENDER ENGINE</span>
-                    <div>
-                        <button id="btn-2d" class="term-btn active" onclick="switchEngine('2d')">2D</button>
-                        <button id="btn-3d" class="term-btn" onclick="switchEngine('3d')">3D</button>
+                <!-- TAB 1: PARAMETERS -->
+                <div id="tab-params" class="tab-content">
+                    <div class="stat-line">
+                        <span>ROTATION SPEED</span>
+                        <input type="range" id="speed-control" min="1" max="10" value="2" style="accent-color: var(--accent-green); height: 12px;">
+                    </div>
+
+                    <div class="stat-line">
+                        <span>ZOOM SCALE</span>
+                        <input type="range" id="zoom-control" min="1" max="10" value="5" style="accent-color: var(--accent-green); height: 12px;">
+                    </div>
+
+                    <div style="margin-top: 5px;">
+                        <button class="term-btn" style="width: 100%; border-color: var(--accent-green); color: var(--accent-green);" onclick="triggerPulse()">
+                            EXECUTE_SIGNAL
+                        </button>
                     </div>
                 </div>
 
-                <div class="stat-line">
-                    <span>LAYOUT MODE</span>
-                    <div>
-                        <button id="btn-layout-left" class="term-btn active" onclick="setLayout('left')">LEFT</button>
-                        <button id="btn-layout-bottom" class="term-btn" onclick="setLayout('bottom')">UNDER</button>
+                <!-- TAB: PATTERN 1 -->
+                <div id="tab-ptrn1" class="tab-content hidden">
+                    <div class="pane-title" style="font-size:0.65rem; margin-bottom: 2px;">MANUAL_SEQUENCE_ENTRY</div>
+                    
+                    <div class="pattern-grid-inputs">
+                        <div class="pattern-input-box">
+                            <span class="pattern-input-label">RAW BINARY MATRIX</span>
+                            <textarea id="ptrn1-binary" class="pattern-textarea" placeholder="000011000..." oninput="onBinaryInput(1)"></textarea>
+                        </div>
+                        <div class="pattern-input-box">
+                            <span class="pattern-input-label">COMPRESSED RLE CODE</span>
+                            <textarea id="ptrn1-rle" class="pattern-textarea" placeholder="x = 16, y = 16..." oninput="onRLEInput(1)"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="pane-title" style="font-size:0.65rem; margin-bottom: 4px;">EXPLORER_UNIT</div>
+                    
+                    <div class="explorer-unit-box">
+                        <div class="preview-canvas-container">
+                            <div class="preview-canvas-frame">
+                                <canvas id="preview-canvas-1"></canvas>
+                            </div>
+                            
+                            <!-- Playback Control Toolbar -->
+                            <div class="playback-controls">
+                                <button class="ctrl-btn" title="Rewind" onclick="rewindPattern(1)">|&lt;</button>
+                                <button class="ctrl-btn" title="Step One" onclick="stepPattern(1)">&gt;</button>
+                                <button class="ctrl-btn" title="Auto Play" onclick="playPattern(1)">&gt;&gt;</button>
+                                <button class="ctrl-btn" title="Pause" onclick="pausePattern(1)">||</button>
+                            </div>
+
+                            <!-- Speed Adjustment Slider -->
+                            <div class="speed-control-box">
+                                <label>
+                                    <span>DELAY</span>
+                                    <span id="p1-speed-val">100ms</span>
+                                </label>
+                                <input type="range" id="p1-speed" min="0" max="2000" step="10" value="100" style="accent-color: var(--accent-green); height: 8px; width: 100%;" oninput="updateSpeedVal(1)">
+                            </div>
+                        </div>
+
+                        <div class="explorer-stats">
+                            <div class="stat-line"><span>GEN</span><span id="p1-gen">0</span></div>
+                            <div class="stat-line"><span>PEAK</span><span id="p1-peak">0</span></div>
+                            <div class="stat-line"><span>MIN</span><span id="p1-min">0</span></div>
+                            <div class="stat-line"><span>MAX</span><span id="p1-max">0</span></div>
+                            <div class="stat-line"><span>AVG.DENSITY</span><span id="p1-density">0.0%</span></div>
+                            <div class="stat-line"><span>TERMINAL STATE</span><span id="p1-state">-</span></div>
+                        </div>
+                    </div>
+
+                    <div class="stat-line"><span>ORIGIN HASH</span><span id="p1-origin-hash" style="color:var(--text-dim);">0x...</span></div>
+                    <div class="stat-line"><span>CURRENT HASH</span><span id="p1-current-hash" style="color:var(--text-dim);">0x...</span></div>
+                </div>
+
+                <!-- TAB: PATTERN 2 -->
+                <div id="tab-ptrn2" class="tab-content hidden">
+                    <div class="pane-title" style="font-size:0.65rem; margin-bottom: 2px;">MANUAL_SEQUENCE_ENTRY</div>
+                    
+                    <div class="pattern-grid-inputs">
+                        <div class="pattern-input-box">
+                            <span class="pattern-input-label">RAW BINARY MATRIX</span>
+                            <textarea id="ptrn2-binary" class="pattern-textarea" placeholder="000011000..." oninput="onBinaryInput(2)"></textarea>
+                        </div>
+                        <div class="pattern-input-box">
+                            <span class="pattern-input-label">COMPRESSED RLE CODE</span>
+                            <textarea id="ptrn2-rle" class="pattern-textarea" placeholder="x = 16, y = 16..." oninput="onRLEInput(2)"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="pane-title" style="font-size:0.65rem; margin-bottom: 4px;">EXPLORER_UNIT</div>
+                    
+                    <div class="explorer-unit-box">
+                        <div class="preview-canvas-container">
+                            <div class="preview-canvas-frame">
+                                <canvas id="preview-canvas-2"></canvas>
+                            </div>
+                            
+                            <!-- Playback Control Toolbar -->
+                            <div class="playback-controls">
+                                <button class="ctrl-btn" title="Rewind" onclick="rewindPattern(2)">|&lt;</button>
+                                <button class="ctrl-btn" title="Step One" onclick="stepPattern(2)">&gt;</button>
+                                <button class="ctrl-btn" title="Auto Play" onclick="playPattern(2)">&gt;&gt;</button>
+                                <button class="ctrl-btn" title="Pause" onclick="pausePattern(2)">||</button>
+                            </div>
+
+                            <!-- Speed Adjustment Slider -->
+                            <div class="speed-control-box">
+                                <label>
+                                    <span>DELAY</span>
+                                    <span id="p2-speed-val">100ms</span>
+                                </label>
+                                <input type="range" id="p2-speed" min="0" max="2000" step="10" value="100" style="accent-color: var(--accent-green); height: 8px; width: 100%;" oninput="updateSpeedVal(2)">
+                            </div>
+                        </div>
+
+                        <div class="explorer-stats">
+                            <div class="stat-line"><span>GEN</span><span id="p2-gen">0</span></div>
+                            <div class="stat-line"><span>PEAK</span><span id="p2-peak">0</span></div>
+                            <div class="stat-line"><span>MIN</span><span id="p2-min">0</span></div>
+                            <div class="stat-line"><span>MAX</span><span id="p2-max">0</span></div>
+                            <div class="stat-line"><span>AVG.DENSITY</span><span id="p2-density">0.0%</span></div>
+                            <div class="stat-line"><span>TERMINAL STATE</span><span id="p2-state">-</span></div>
+                        </div>
+                    </div>
+
+                    <div class="stat-line"><span>ORIGIN HASH</span><span id="p2-origin-hash" style="color:var(--text-dim);">0x...</span></div>
+                    <div class="stat-line"><span>CURRENT HASH</span><span id="p2-current-hash" style="color:var(--text-dim);">0x...</span></div>
+                </div>
+
+                <!-- TAB: RENDER & LAYOUT SETTINGS -->
+                <div id="tab-render" class="tab-content hidden">
+                    <div class="stat-line">
+                        <span>RENDER ENGINE</span>
+                        <div>
+                            <button id="btn-2d" class="term-btn active" onclick="switchEngine('2d')">2D</button>
+                            <button id="btn-3d" class="term-btn" onclick="switchEngine('3d')">3D</button>
+                        </div>
+                    </div>
+
+                    <div class="stat-line">
+                        <span>LAYOUT MODE</span>
+                        <div>
+                            <button id="btn-layout-left" class="term-btn active" onclick="setLayout('left')">LEFT</button>
+                            <button id="btn-layout-bottom" class="term-btn" onclick="setLayout('bottom')">UNDER</button>
+                        </div>
                     </div>
                 </div>
 
-                <div class="pane-title" style="margin-top: 10px;">PARAMETERS</div>
-                
-                <div class="stat-line">
-                    <span>ROTATION SPEED</span>
-                    <input type="range" id="speed-control" min="1" max="10" value="2" style="accent-color: var(--accent-green);">
-                </div>
-
-                <div style="margin-top: 15px;">
-                    <button class="term-btn" style="width: 100%; border-color: var(--accent-green); color: var(--accent-green);" onclick="triggerPulse()">
-                        EXECUTE_SIGNAL
-                    </button>
-                </div>
             </div>
 
             <!-- Square Viewport Stage -->
@@ -85,14 +217,37 @@
     <script>
         // --- State Management ---
         let currentMode = '2d';
-        let animFrameId = null;
         let speed = 0.02;
+        const GRID_SIZE = 16; // Matrix dimension (16x16 = 256 bits)
+
+        // LifeEngine instances & timer handles
+        let p1Engine = null;
+        let p2Engine = null;
+        let p1Timer = null;
+        let p2Timer = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            p1Engine = new LifeEngine('preview-canvas-1', GRID_SIZE);
+            p2Engine = new LifeEngine('preview-canvas-2', GRID_SIZE);
+        });
 
         document.getElementById('speed-control').addEventListener('input', (e) => {
             speed = e.target.value * 0.01;
         });
 
-        // --- Layout Switching (Landscape vs Vertical video production) ---
+        // --- Tab Switching Logic ---
+        function switchTab(tabId, btnElement) {
+            const contents = document.querySelectorAll('.tab-content');
+            contents.forEach(el => el.classList.add('hidden'));
+
+            const buttons = document.querySelectorAll('.tab-btn');
+            buttons.forEach(el => el.classList.remove('active-tab'));
+
+            document.getElementById(tabId).classList.remove('hidden');
+            btnElement.classList.add('active-tab');
+        }
+
+        // --- Layout Switching ---
         function setLayout(position) {
             const workspace = document.getElementById('workspace');
             const btnLeft = document.getElementById('btn-layout-left');
@@ -135,8 +290,125 @@
                 btn2D.classList.remove('active');
                 modeIndicator.innerText = '3D_THREE_JS';
                 
-                // Resize Three.js renderer if container scale shifted
                 onWindowResize3D();
+            }
+        }
+
+        // --- Telemetry & UI Updates ---
+        function updatePatternTelemetry(id, engine) {
+            document.getElementById(`p${id}-gen`).innerText = engine.iteration;
+            document.getElementById(`p${id}-peak`).innerText = engine.getPeakMetric();
+            
+            const popCounts = engine.density;
+            const minPop = popCounts.length ? Math.min(...popCounts) : 0;
+            const maxPop = popCounts.length ? Math.max(...popCounts) : 0;
+            const avgPop = popCounts.length ? (popCounts.reduce((a, b) => a + b, 0) / popCounts.length) : 0;
+            const densityPct = ((avgPop / (GRID_SIZE * GRID_SIZE)) * 100).toFixed(1) + '%';
+
+            document.getElementById(`p${id}-min`).innerText = minPop;
+            document.getElementById(`p${id}-max`).innerText = maxPop;
+            document.getElementById(`p${id}-density`).innerText = densityPct;
+            document.getElementById(`p${id}-state`).innerText = engine.terminal || '-';
+
+            const formattedOrigin = engine.originHash ? '0x' + engine.originHash.substring(0, 8) + '...' : '0x...';
+            const formattedCurrent = engine.currentHash ? '0x' + engine.currentHash.substring(0, 8) + '...' : '0x...';
+
+            document.getElementById(`p${id}-origin-hash`).innerText = formattedOrigin;
+            document.getElementById(`p${id}-current-hash`).innerText = formattedCurrent;
+        }
+
+        // --- Speed Slider Label Handler ---
+        function updateSpeedVal(id) {
+            const val = document.getElementById(`p${id}-speed`).value;
+            document.getElementById(`p${id}-speed-val`).innerText = val + 'ms';
+            
+            // If playing, adjust timer loop speed live
+            if (id === 1 && p1Timer) {
+                pausePattern(1);
+                playPattern(1);
+            } else if (id === 2 && p2Timer) {
+                pausePattern(2);
+                playPattern(2);
+            }
+        }
+
+        // --- Playback Control Functions ---
+        function stepPattern(id) {
+            const engine = id === 1 ? p1Engine : p2Engine;
+            if (!engine || !engine.isActive) return;
+
+            const stillActive = engine.computeNextGeneration();
+            engine.render();
+            updatePatternTelemetry(id, engine);
+
+            if (!stillActive) {
+                pausePattern(id);
+            }
+        }
+
+        function playPattern(id) {
+            pausePattern(id); // Clear existing interval if running
+            const delay = parseInt(document.getElementById(`p${id}-speed`).value, 10);
+            
+            const runLoop = () => {
+                const engine = id === 1 ? p1Engine : p2Engine;
+                if (engine && engine.isActive) {
+                    stepPattern(id);
+                    if (engine.isActive) {
+                        if (id === 1) p1Timer = setTimeout(runLoop, delay);
+                        else p2Timer = setTimeout(runLoop, delay);
+                    }
+                }
+            };
+            
+            runLoop();
+        }
+
+        function pausePattern(id) {
+            if (id === 1 && p1Timer) {
+                clearTimeout(p1Timer);
+                p1Timer = null;
+            } else if (id === 2 && p2Timer) {
+                clearTimeout(p2Timer);
+                p2Timer = null;
+            }
+        }
+
+        function rewindPattern(id) {
+            pausePattern(id);
+            const binaryVal = document.getElementById(`ptrn${id}-binary`).value.replace(/[^01]/g, '');
+            const engine = id === 1 ? p1Engine : p2Engine;
+            
+            if (engine && binaryVal.length > 0) {
+                engine.resetToOrigin(binaryVal);
+                updatePatternTelemetry(id, engine);
+            }
+        }
+
+        // --- Pattern Text Inputs Handlers ---
+        function onBinaryInput(patternId) {
+            pausePattern(patternId);
+            const binaryVal = document.getElementById(`ptrn${patternId}-binary`).value.replace(/[^01]/g, '');
+            const rleVal = RLEParser.binaryToRLE(binaryVal);
+            document.getElementById(`ptrn${patternId}-rle`).value = rleVal;
+
+            const engine = patternId === 1 ? p1Engine : p2Engine;
+            if (engine && binaryVal.length > 0) {
+                engine.loadFromBinary(binaryVal);
+                updatePatternTelemetry(patternId, engine);
+            }
+        }
+
+        function onRLEInput(patternId) {
+            pausePattern(patternId);
+            const rleVal = document.getElementById(`ptrn${patternId}-rle`).value;
+            const binaryVal = RLEParser.parseToBinary(rleVal, GRID_SIZE);
+            document.getElementById(`ptrn${patternId}-binary`).value = binaryVal;
+
+            const engine = patternId === 1 ? p1Engine : p2Engine;
+            if (engine && binaryVal.length > 0) {
+                engine.loadFromBinary(binaryVal);
+                updatePatternTelemetry(patternId, engine);
             }
         }
 
@@ -216,7 +488,6 @@
         }
 
         function triggerPulse() {
-            // Signal execution visual action placeholder
             if (currentMode === '2d') {
                 angle2D += 1.5;
             } else {
