@@ -368,7 +368,7 @@
             engine.render();
             updatePatternTelemetry(id, engine);
             syncTopPlane3D();
-            syncBottomPlane3D();
+            syncBottomPlane3D(id);
 
             if (!stillActive) {
                 pausePattern(id);
@@ -655,8 +655,9 @@
         }
 
         // Function to update charge accumulation and visual opacity on the bottom plane (grid1)
-        function syncBottomPlane3D() {
+        function syncBottomPlane3D(id) {
             if (!grid1 || !grid1.userData.cellFills) return;
+            if (id == null || id == ''){ id = 3; }
 
             const startCol = Math.floor((GRID_CELLS - 16) / 2);
             const p1RowOffset = 0;
@@ -666,7 +667,7 @@
             const hex2 = getEngineColor(p2Engine, '#0288d1'); // Negative charge color
 
             // 1. Accumulate +0.1 charge for alive cells in Pattern 1
-            if (p1Engine && p1Engine.grid) {
+            if (p1Engine && p1Engine.grid && (id === 1 || id === 3)) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p1Engine.grid[r][c] === 1) {
@@ -679,7 +680,7 @@
             }
 
             // 2. Accumulate -0.1 charge for alive cells in Pattern 2
-            if (p2Engine && p2Engine.grid) {
+            if (p2Engine && p2Engine.grid && (id === 2 || id === 3)) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p2Engine.grid[r][c] === 1) {
