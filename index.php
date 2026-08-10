@@ -209,7 +209,7 @@
 
         <!-- Terminal Footer -->
         <div style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px; font-size: 0.55rem; color: var(--frame-grey); text-align: center;">
-            FRAME_BUFFER: 1080x1080 (1:1 SQUARE) // RECORDING_READY
+            FRAME_BUFFER: 1440x1080 (4:3 LANDSCAPE) // RECORDING_READY
         </div>
     </div>
 
@@ -476,18 +476,21 @@
                 
                 const cx = canvas2D.width / 2;
                 const cy = canvas2D.height / 2;
-                const size = canvas2D.width * 0.25;
+                
+                // Adjust 2D wireframe box size to reflect the 4:3 ratio
+                const sizeY = canvas2D.height * 0.35;
+                const sizeX = sizeY * (4 / 3);
 
                 ctx2D.save();
                 ctx2D.translate(cx, cy);
                 ctx2D.rotate(angle2D);
 
-                // Wireframe Square Aesthetic
+                // Wireframe Rect Aesthetic
                 ctx2D.strokeStyle = '#42f485';
                 ctx2D.lineWidth = 2;
                 ctx2D.shadowBlur = 10;
                 ctx2D.shadowColor = '#42f485';
-                ctx2D.strokeRect(-size / 2, -size / 2, size, size);
+                ctx2D.strokeRect(-sizeX / 2, -sizeY / 2, sizeX, sizeY);
 
                 ctx2D.restore();
                 angle2D += speed;
@@ -599,6 +602,57 @@
         grid2.position.set(0, 2, 0);
         scene.add(grid2);
 
+        // Dynamic position offsets for patterns (row, col) on the 64x64 grid
+        let p1Offset = { row: 0, col: Math.floor((GRID_CELLS - 16) / 2) };
+        let p2Offset = { row: GRID_CELLS - 16, col: Math.floor((GRID_CELLS - 16) / 2) };
+
+        // Helper function to create a thin 3D wireframe outline box for a 16x16 region
+        function createPatternOutlineBox() {
+            const width = 16 * SPACING;
+            const depth = 16 * SPACING;
+            const height = 0.05; // Thin box profile
+
+            const geometry = new THREE.BoxGeometry(width, height, depth);
+            const edges = new THREE.EdgesGeometry(geometry);
+            const material = new THREE.LineBasicMaterial({ 
+                color: 0xffffff, 
+                transparent: true, 
+                opacity: 0.8 
+            });
+            
+            const outlineMesh = new THREE.LineSegments(edges, material);
+            outlineMesh.position.y = 0.025; // Slightly elevated above bottom grid to prevent z-fighting
+            return outlineMesh;
+        }
+
+        // Instantiate wireframe outlines and attach them to the bottom grid plane (grid1)
+        const p1Outline = createPatternOutlineBox();
+        const p2Outline = createPatternOutlineBox();
+        grid1.add(p1Outline);
+        grid1.add(p2Outline);
+
+        // Function to update outline positions and intrinsic colors
+        function updateOutlineProjections() {
+            const gridLength = GRID_CELLS * SPACING;
+            const halfLength = gridLength / 2;
+
+            const hex1 = getEngineColor(p1Engine, '#ff9d00');
+            const hex2 = getEngineColor(p2Engine, '#0288d1');
+
+            // Calculate center relative to bottom grid coordinates
+            const p1CenterX = -halfLength + (p1Offset.col + 8) * SPACING;
+            const p1CenterZ = -halfLength + (p1Offset.row + 8) * SPACING;
+            p1Outline.position.x = p1CenterX;
+            p1Outline.position.z = p1CenterZ;
+            p1Outline.material.color.setStyle(hex1);
+
+            const p2CenterX = -halfLength + (p2Offset.col + 8) * SPACING;
+            const p2CenterZ = -halfLength + (p2Offset.row + 8) * SPACING;
+            p2Outline.position.x = p2CenterX;
+            p2Outline.position.z = p2CenterZ;
+            p2Outline.material.color.setStyle(hex2);
+        }
+
         // Helper: Derive Intrinsic Hex Color from LifeEngine SHA256 Origin Hash
         function getEngineColor(engine, defaultHex) {
             if (engine && engine.intrinsicColor) {
@@ -611,28 +665,22 @@
         function syncTopPlane3D() {
             if (!grid2 || !grid2.userData.cellFills) return;
 
-            // 1. Clear active state
+            // Clear active state
             for (let r = 0; r < GRID_CELLS; r++) {
                 for (let c = 0; c < GRID_CELLS; c++) {
                     grid2.userData.cellFills[r][c].visible = false;
                 }
             }
 
-            const startCol = Math.floor((GRID_CELLS - 16) / 2);
-            const p1RowOffset = 0;
-            const p2RowOffset = GRID_CELLS - 16;
-
-            // Direct color conversion from intrinsic hex strings
             const hex1 = getEngineColor(p1Engine, '#ff9d00');
             const hex2 = getEngineColor(p2Engine, '#0288d1');
 
-            // 2. Pattern 1
+            // Pattern 1
             if (p1Engine && p1Engine.grid) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p1Engine.grid[r][c] === 1) {
-                            // console.log(`P1[${r}][${c}]->tG[${p1RowOffset + r}][${startCol + c}],${hex1}`);
-                            const mesh = grid2.userData.cellFills[p1RowOffset + r][startCol + c];
+                            const mesh = grid2.userData.cellFills[p1Offset.row + r][p1Offset.col + c];
                             mesh.material.color.setStyle(hex1);
                             mesh.visible = true;
                         }
@@ -640,12 +688,12 @@
                 }
             }
 
-            // 3. Pattern 2
+            // Pattern 2
             if (p2Engine && p2Engine.grid) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p2Engine.grid[r][c] === 1) {
-                            const mesh = grid2.userData.cellFills[p2RowOffset + r][startCol + c];
+                            const mesh = grid2.userData.cellFills[p2Offset.row + r][p2Offset.col + c];
                             mesh.material.color.setStyle(hex2);
                             mesh.visible = true;
                         }
@@ -657,35 +705,31 @@
         // Function to update charge accumulation and visual opacity on the bottom plane (grid1)
         function syncBottomPlane3D(id) {
             if (!grid1 || !grid1.userData.cellFills) return;
-            if (id == null || id == ''){ id = 3; }
+            if (id == null || id == '') { id = 3; }
 
-            const startCol = Math.floor((GRID_CELLS - 16) / 2);
-            const p1RowOffset = 0;
-            const p2RowOffset = GRID_CELLS - 16;
+            const hex1 = getEngineColor(p1Engine, '#ff9d00');
+            const hex2 = getEngineColor(p2Engine, '#0288d1');
 
-            const hex1 = getEngineColor(p1Engine, '#ff9d00'); // Positive charge color
-            const hex2 = getEngineColor(p2Engine, '#0288d1'); // Negative charge color
-
-            // 1. Accumulate +0.1 charge for alive cells in Pattern 1
+            // 1. Accumulate positive charge for alive cells in Pattern 1
             if (p1Engine && p1Engine.grid && (id === 1 || id === 3)) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p1Engine.grid[r][c] === 1) {
-                            const targetRow = p1RowOffset + r;
-                            const targetCol = startCol + c;
+                            const targetRow = p1Offset.row + r;
+                            const targetCol = p1Offset.col + c;
                             grid1Charges[targetRow][targetCol] += 0.1;
                         }
                     }
                 }
             }
 
-            // 2. Accumulate -0.1 charge for alive cells in Pattern 2
+            // 2. Accumulate negative charge for alive cells in Pattern 2
             if (p2Engine && p2Engine.grid && (id === 2 || id === 3)) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p2Engine.grid[r][c] === 1) {
-                            const targetRow = p2RowOffset + r;
-                            const targetCol = startCol + c;
+                            const targetRow = p2Offset.row + r;
+                            const targetCol = p2Offset.col + c;
                             grid1Charges[targetRow][targetCol] -= 0.1;
                         }
                     }
@@ -699,21 +743,18 @@
                     const mesh = grid1.userData.cellFills[r][c];
 
                     if (Math.abs(charge) < 0.001) {
-                        // Uncharged cell remains hidden
                         mesh.visible = false;
                     } else {
                         mesh.visible = true;
-                        
-                        // Color depending on net polarity
                         const activeHex = charge > 0 ? hex1 : hex2;
                         mesh.material.color.setStyle(activeHex);
-
-                        // Magnitude determines opacity: 0.1 charge = 0.1 opacity; >= 1.0 = fully opaque
-                        const magnitude = Math.abs(charge);
-                        mesh.material.opacity = Math.min(magnitude, 1.0);
+                        mesh.material.opacity = Math.min(Math.abs(charge), 1.0);
                     }
                 }
             }
+
+            // Update outline box locations & colors on bottom plane
+            updateOutlineProjections();
         }
 
         // Helper to zero out the charge matrix

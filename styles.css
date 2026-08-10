@@ -10,14 +10,17 @@
     box-sizing: border-box;
 }
 
+/* --- Body & Container Sizing --- */
 body {
     background-color: var(--bg-black);
     color: #eee;
     font-family: 'Courier New', monospace;
     margin: 0;
-    padding: 20px;
+    padding: 15px;
     display: flex;
     justify-content: center;
+    align-items: center;
+    min-height: 100vh; /* Fill full viewport height */
 }
 
 /* --- Outer Terminal Frame --- */
@@ -25,10 +28,12 @@ body {
     border: 1px solid var(--frame-grey);
     padding: 15px;
     width: 100%;
-    max-width: 1400px;
+    max-width: 1600px; /* Expanded max-width to allow room for larger landscape viewports */
     background: rgba(0, 0, 0, 0.1);
     position: relative;
     box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
 }
 
 .terminal-header {
@@ -43,7 +48,6 @@ body {
 .workspace {
     display: flex;
     gap: 20px;
-    align-items: center;
     justify-content: center;
     transition: all 0.3s ease-in-out;
 }
@@ -51,11 +55,13 @@ body {
 /* Layout Option A: Left (Landscape) */
 .workspace.layout-left {
     flex-direction: row;
+    align-items: stretch; /* Forces control panel height to stretch and match the canvas exactly */
 }
 
 /* Layout Option B: Underneath (Vertical / Shorts) */
 .workspace.layout-bottom {
     flex-direction: column-reverse;
+    align-items: center;
 }
 
 /* --- Controls Panel --- */
@@ -67,13 +73,22 @@ body {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: 300px;
+    width: 400px;
     min-width: 260px;
+    overflow-y: auto; /* Contains inner content cleanly */
+    box-sizing: border-box;
 }
 
+/* Ensure control panel height respects stage height in landscape mode */
+.workspace.layout-left .controls-panel {
+    max-height: 100%; /* Prevents stretching past stage container bounds */
+}
+
+/* Match canvas max-width (800px) when stacked underneath */
 .workspace.layout-bottom .controls-panel {
     width: 100%;
-    max-width: 600px;
+    max-width: 800px;
+    max-height: none; /* Allows natural height when stacked vertically */
 }
 
 .pane-title {
@@ -271,14 +286,15 @@ body {
     gap: 1px;
 }
 
-/* --- Center Stage Viewport (Square 1:1) --- */
+/* --- Center Stage Viewport (Rectangle 4:3) --- */
 .stage-box {
     background: #000;
     border: 1px solid var(--frame-grey);
     position: relative;
     width: 100%;
-    max-width: 600px;
-    aspect-ratio: 1 / 1;
+    max-width: 1200px; /* Increased max width */
+    max-height: calc(100vh - 110px); /* Dynamically scales height up to available screen space */
+    aspect-ratio: 4 / 3;
     display: flex;
     align-items: center;
     justify-content: center;
