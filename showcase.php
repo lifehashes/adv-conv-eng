@@ -108,7 +108,103 @@
 <script src="js/gol.js"></script>
 
 <script>
-    // Controller class to handle animation loop and stats for each showcase unit
+    /**
+     * Extended LifeEngine that maintains a rolling history buffer of past grids 
+     * to render fading motion trails (ghosting effect).
+     */
+    class FadedLifeEngine extends LifeEngine {
+        constructor(canvasId, gridSize, trailLength = 3) {
+            super(canvasId, gridSize);
+            this.trailLength = trailLength;
+            this.pastGrids = [];
+        }
+
+        loadFromBinary(binaryString) {
+            super.loadFromBinary(binaryString);
+            this.pastGrids = [];
+        }
+
+        resetToOrigin(binaryString) {
+            super.resetToOrigin(binaryString);
+            this.pastGrids = [];
+        }
+
+        computeNextGeneration() {
+            // Push a deep copy of the current grid to the trail buffer before advancing
+            const currentGridCopy = this.grid.map(row => [...row]);
+            this.pastGrids.push(currentGridCopy);
+            if (this.pastGrids.length > this.trailLength) {
+                this.pastGrids.shift();
+            }
+
+            return super.computeNextGeneration();
+        }
+
+        render() {
+            // Ensure canvas dimensions are valid
+            if (this.canvas.offsetWidth > 0 && this.canvas.width !== this.canvas.offsetWidth) {
+                this.canvas.width = this.canvas.offsetWidth;
+                this.canvas.height = this.canvas.offsetWidth;
+            }
+
+            const cellSize = this.canvas.width / this.n;
+            const radius = (cellSize / 2) * 0.8;
+            
+            this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+            // 1. Render past generations with progressively fainter opacity
+            const totalTrail = this.pastGrids.length;
+            for (let i = 0; i < totalTrail; i++) {
+                const grid = this.pastGrids[i];
+                // Calculate opacity: oldest trail step is faint, newest trail step is brighter
+                const alpha = ((i + 1) / (totalTrail + 1)) * 0.3; 
+                
+                this.ctx.fillStyle = this.hexToRGBA(this.intrinsicColor, alpha);
+                this.ctx.shadowBlur = 0; // No glow for trails
+
+                for (let y = 0; y < this.n; y++) {
+                    for (let x = 0; x < this.n; x++) {
+                        if (grid[y][x] === 1) {
+                            const centerX = x * cellSize + (cellSize / 2);
+                            const centerY = y * cellSize + (cellSize / 2);
+                            this.ctx.beginPath();
+                            this.ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                            this.ctx.fill();
+                        }
+                    }
+                }
+            }
+
+            // 2. Render the current live generation at full intensity with glow
+            this.ctx.fillStyle = this.intrinsicColor;
+            this.ctx.shadowBlur = 6;
+            this.ctx.shadowColor = this.intrinsicColor;
+
+            for (let y = 0; y < this.n; y++) {
+                for (let x = 0; x < this.n; x++) {
+                    if (this.grid[y][x] === 1) {
+                        const centerX = x * cellSize + (cellSize / 2);
+                        const centerY = y * cellSize + (cellSize / 2);
+                        this.ctx.beginPath();
+                        this.ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                        this.ctx.fill();
+                    }
+                }
+            }
+            this.ctx.shadowBlur = 0; // Reset shadow
+        }
+
+        hexToRGBA(hex, alpha) {
+            let c = hex.replace('#', '');
+            if (c.length === 3) {
+                c = c.split('').map(char => char + char).join('');
+            }
+            const num = parseInt(c, 16);
+            return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
+        }
+    }
+
+    // Controller class to handle animation loops and telemetry stats
     class GlyphShowcaseRunner {
         constructor(canvasId, nameId, ownerId, hashId, statusId, genId, popId, termId, targetFPS = 10) {
             this.canvasId = canvasId;
@@ -141,8 +237,8 @@
                     return false;
                 }
 
-                // Initialize LifeEngine with 16x16 grid size
-                this.engine = new LifeEngine(this.canvasId, 16);
+                // Initialize FadedLifeEngine with 16x16 grid size and a 3-generation trail
+                this.engine = new FadedLifeEngine(this.canvasId, 16, 3);
                 this.engine.loadFromBinary(data.bin);
 
                 // UI Metadata setup
@@ -223,12 +319,12 @@
     window.addEventListener('DOMContentLoaded', async () => {
         const runnerAlpha = new GlyphShowcaseRunner(
             'canvas-alpha', 'name-alpha', 'owner-alpha', 'hash-alpha-orig', 
-            'status-alpha', 'gen-alpha', 'pop-alpha', 'term-alpha', 10 // 10 FPS
+            'status-alpha', 'gen-alpha', 'pop-alpha', 'term-alpha', 10 
         );
 
         const runnerBeta = new GlyphShowcaseRunner(
             'canvas-beta', 'name-beta', 'owner-beta', 'hash-beta-orig', 
-            'status-beta', 'gen-beta', 'pop-beta', 'term-beta', 10 // 10 FPS
+            'status-beta', 'gen-beta', 'pop-beta', 'term-beta', 10 
         );
 
         const loadedA = await runnerAlpha.load();
