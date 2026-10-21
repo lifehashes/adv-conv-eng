@@ -327,3 +327,29 @@ canvas {
 ::-webkit-scrollbar-thumb:hover {
     background: var(--accent-green);
 }
+
+/* --- Cardinal Position Control D-Pad --- */
+.cardinal-controls-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.1);
+    padding-top: 8px;
+}
+
+.cardinal-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 32px);
+    grid-template-rows: repeat(3, 22px);
+    gap: 3px;
+    justify-content: center;
+}
+
+.cardinal-grid .ctrl-btn {
+    font-size: 0.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}

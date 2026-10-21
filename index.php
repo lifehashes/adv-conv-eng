@@ -116,6 +116,22 @@
                         </div>
                     </div>
 
+                    <!-- Directional Controls (Pattern 1) -->
+                    <div class="cardinal-controls-container">
+                        <span class="pattern-input-label">GRID TRANSLATION [CARDINAL]</span>
+                        <div class="cardinal-grid">
+                            <div></div>
+                            <button class="ctrl-btn" title="North" onclick="movePattern(1, 'N')">▲</button>
+                            <div></div>
+                            <button class="ctrl-btn" title="West" onclick="movePattern(1, 'W')">◄</button>
+                            <button class="ctrl-btn" title="Reset Position" onclick="resetPatternPos(1)" style="font-size:0.5rem;">RST</button>
+                            <button class="ctrl-btn" title="East" onclick="movePattern(1, 'E')">►</button>
+                            <div></div>
+                            <button class="ctrl-btn" title="South" onclick="movePattern(1, 'S')">▼</button>
+                            <div></div>
+                        </div>
+                    </div>
+
                     <div class="stat-line"><span>ORIGIN HASH</span><span id="p1-origin-hash" style="color:var(--text-dim);">0x...</span></div>
                     <div class="stat-line"><span>CURRENT HASH</span><span id="p1-current-hash" style="color:var(--text-dim);">0x...</span></div>
                 </div>
@@ -168,6 +184,22 @@
                             <div class="stat-line"><span>MAX</span><span id="p2-max">0</span></div>
                             <div class="stat-line"><span>AVG.DENSITY</span><span id="p2-density">0.0%</span></div>
                             <div class="stat-line"><span>TERMINAL STATE</span><span id="p2-state">-</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Directional Controls (Pattern 2) -->
+                    <div class="cardinal-controls-container">
+                        <span class="pattern-input-label">GRID TRANSLATION [CARDINAL]</span>
+                        <div class="cardinal-grid">
+                            <div></div>
+                            <button class="ctrl-btn" title="North" onclick="movePattern(2, 'N')">▲</button>
+                            <div></div>
+                            <button class="ctrl-btn" title="West" onclick="movePattern(2, 'W')">◄</button>
+                            <button class="ctrl-btn" title="Reset Position" onclick="resetPatternPos(2)" style="font-size:0.5rem;">RST</button>
+                            <button class="ctrl-btn" title="East" onclick="movePattern(2, 'E')">►</button>
+                            <div></div>
+                            <button class="ctrl-btn" title="South" onclick="movePattern(2, 'S')">▼</button>
+                            <div></div>
                         </div>
                     </div>
 
@@ -436,6 +468,8 @@
                 syncBottomPlane3D();
             } else {
                 console.warn(`[INPUT] Pattern ${patternId} binary string is empty or engine not ready`);
+                syncTopPlane3D();
+                syncBottomPlane3D();
             }
         }
 
@@ -456,6 +490,8 @@
                 syncBottomPlane3D();
             } else {
                 console.warn(`[INPUT] Pattern ${patternId} parsed binary string empty or engine not ready`);
+                syncTopPlane3D();
+                syncBottomPlane3D();
             }
         }
 
@@ -621,7 +657,8 @@
             });
             
             const outlineMesh = new THREE.LineSegments(edges, material);
-            outlineMesh.position.y = 0.025; // Slightly elevated above bottom grid to prevent z-fighting
+            outlineMesh.position.y = 0.025; // Slightly elevated above bottom grid
+            outlineMesh.visible = false; // Off by default until pattern loaded
             return outlineMesh;
         }
 
@@ -631,7 +668,45 @@
         grid1.add(p1Outline);
         grid1.add(p2Outline);
 
-        // Function to update outline positions and intrinsic colors
+        // Function to move patterns within Euclidean bounds (0 to 48)
+        function movePattern(id, direction) {
+            const offset = id === 1 ? p1Offset : p2Offset;
+            const maxOffset = GRID_CELLS - 16; // 64 - 16 = 48
+
+            let newRow = offset.row;
+            let newCol = offset.col;
+
+            switch (direction) {
+                case 'N': newRow -= 1; break; // Move North (up on grid)
+                case 'S': newRow += 1; break; // Move South (down on grid)
+                case 'W': newCol -= 1; break; // Move West (left on grid)
+                case 'E': newCol += 1; break; // Move East (right on grid)
+            }
+
+            // Euclidean boundary validation: pattern does not move if out of bounds
+            if (newRow >= 0 && newRow <= maxOffset && newCol >= 0 && newCol <= maxOffset) {
+                offset.row = newRow;
+                offset.col = newCol;
+
+                syncTopPlane3D();
+                syncBottomPlane3D();
+            } else {
+                console.warn(`[BOUNDS] Pattern ${id} blocked at grid limit (${newRow}, ${newCol})`);
+            }
+        }
+
+        // Function to reset pattern positions to default cardinal spots
+        function resetPatternPos(id) {
+            if (id === 1) {
+                p1Offset = { row: 0, col: Math.floor((GRID_CELLS - 16) / 2) };
+            } else {
+                p2Offset = { row: GRID_CELLS - 16, col: Math.floor((GRID_CELLS - 16) / 2) };
+            }
+            syncTopPlane3D();
+            syncBottomPlane3D();
+        }
+
+        // Function to update outline positions, colors, and visibility
         function updateOutlineProjections() {
             const gridLength = GRID_CELLS * SPACING;
             const halfLength = gridLength / 2;
@@ -639,18 +714,28 @@
             const hex1 = getEngineColor(p1Engine, '#ff9d00');
             const hex2 = getEngineColor(p2Engine, '#0288d1');
 
-            // Calculate center relative to bottom grid coordinates
-            const p1CenterX = -halfLength + (p1Offset.col + 8) * SPACING;
-            const p1CenterZ = -halfLength + (p1Offset.row + 8) * SPACING;
-            p1Outline.position.x = p1CenterX;
-            p1Outline.position.z = p1CenterZ;
-            p1Outline.material.color.setStyle(hex1);
+            // Wireframe remains off/invisible if no pattern is loaded in the engine
+            const p1HasPattern = p1Engine && p1Engine.isActive;
+            const p2HasPattern = p2Engine && p2Engine.isActive;
 
-            const p2CenterX = -halfLength + (p2Offset.col + 8) * SPACING;
-            const p2CenterZ = -halfLength + (p2Offset.row + 8) * SPACING;
-            p2Outline.position.x = p2CenterX;
-            p2Outline.position.z = p2CenterZ;
-            p2Outline.material.color.setStyle(hex2);
+            p1Outline.visible = Boolean(p1HasPattern);
+            p2Outline.visible = Boolean(p2HasPattern);
+
+            if (p1HasPattern) {
+                const p1CenterX = -halfLength + (p1Offset.col + 8) * SPACING;
+                const p1CenterZ = -halfLength + (p1Offset.row + 8) * SPACING;
+                p1Outline.position.x = p1CenterX;
+                p1Outline.position.z = p1CenterZ;
+                p1Outline.material.color.setStyle(hex1);
+            }
+
+            if (p2HasPattern) {
+                const p2CenterX = -halfLength + (p2Offset.col + 8) * SPACING;
+                const p2CenterZ = -halfLength + (p2Offset.row + 8) * SPACING;
+                p2Outline.position.x = p2CenterX;
+                p2Outline.position.z = p2CenterZ;
+                p2Outline.material.color.setStyle(hex2);
+            }
         }
 
         // Helper: Derive Intrinsic Hex Color from LifeEngine SHA256 Origin Hash
@@ -676,79 +761,116 @@
             const hex2 = getEngineColor(p2Engine, '#0288d1');
 
             // Pattern 1
-            if (p1Engine && p1Engine.grid) {
+            if (p1Engine && p1Engine.grid && p1Engine.isActive) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p1Engine.grid[r][c] === 1) {
-                            const mesh = grid2.userData.cellFills[p1Offset.row + r][p1Offset.col + c];
-                            mesh.material.color.setStyle(hex1);
-                            mesh.visible = true;
+                            const targetRow = p1Offset.row + r;
+                            const targetCol = p1Offset.col + c;
+                            if (targetRow < GRID_CELLS && targetCol < GRID_CELLS) {
+                                const mesh = grid2.userData.cellFills[targetRow][targetCol];
+                                mesh.material.color.setStyle(hex1);
+                                mesh.visible = true;
+                            }
                         }
                     }
                 }
             }
 
             // Pattern 2
-            if (p2Engine && p2Engine.grid) {
+            if (p2Engine && p2Engine.grid && p2Engine.isActive) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p2Engine.grid[r][c] === 1) {
-                            const mesh = grid2.userData.cellFills[p2Offset.row + r][p2Offset.col + c];
-                            mesh.material.color.setStyle(hex2);
-                            mesh.visible = true;
+                            const targetRow = p2Offset.row + r;
+                            const targetCol = p2Offset.col + c;
+                            if (targetRow < GRID_CELLS && targetCol < GRID_CELLS) {
+                                const mesh = grid2.userData.cellFills[targetRow][targetCol];
+                                mesh.material.color.setStyle(hex2);
+                                mesh.visible = true;
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Function to update charge accumulation and visual opacity on the bottom plane (grid1)
+        // Maximum charge cap per cell to allow rapid, dynamic cell flipping
+        const MAX_CHARGE = 1.0;
+        const CHARGE_STEP = 0.1;
+
         function syncBottomPlane3D(id) {
             if (!grid1 || !grid1.userData.cellFills) return;
-            if (id == null || id == '') { id = 3; }
+            if (id == null || id === '') { id = 3; }
 
             const hex1 = getEngineColor(p1Engine, '#ff9d00');
             const hex2 = getEngineColor(p2Engine, '#0288d1');
 
             // 1. Accumulate positive charge for alive cells in Pattern 1
-            if (p1Engine && p1Engine.grid && (id === 1 || id === 3)) {
+            if (p1Engine && p1Engine.grid && p1Engine.isActive && (id === 1 || id === 3)) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p1Engine.grid[r][c] === 1) {
                             const targetRow = p1Offset.row + r;
                             const targetCol = p1Offset.col + c;
-                            grid1Charges[targetRow][targetCol] += 0.1;
+                            if (targetRow < GRID_CELLS && targetCol < GRID_CELLS) {
+                                // Clamp upper bound to +1.0
+                                grid1Charges[targetRow][targetCol] = Math.min(
+                                    MAX_CHARGE, 
+                                    grid1Charges[targetRow][targetCol] + CHARGE_STEP
+                                );
+                            }
                         }
                     }
                 }
             }
 
             // 2. Accumulate negative charge for alive cells in Pattern 2
-            if (p2Engine && p2Engine.grid && (id === 2 || id === 3)) {
+            if (p2Engine && p2Engine.grid && p2Engine.isActive && (id === 2 || id === 3)) {
                 for (let r = 0; r < 16; r++) {
                     for (let c = 0; c < 16; c++) {
                         if (p2Engine.grid[r][c] === 1) {
                             const targetRow = p2Offset.row + r;
                             const targetCol = p2Offset.col + c;
-                            grid1Charges[targetRow][targetCol] -= 0.1;
+                            if (targetRow < GRID_CELLS && targetCol < GRID_CELLS) {
+                                // Clamp lower bound to -1.0
+                                grid1Charges[targetRow][targetCol] = Math.max(
+                                    -MAX_CHARGE, 
+                                    grid1Charges[targetRow][targetCol] - CHARGE_STEP
+                                );
+                            }
                         }
                     }
                 }
             }
 
-            // 3. Render charges to 3D Mesh Opacities on Bottom Plane
+            // Territory control counters
+            let p1TerritoryCount = 0;
+            let p2TerritoryCount = 0;
+
+            // 3. Render Net Charges to 3D Mesh Opacities & Colors on Lower Plane
             for (let r = 0; r < GRID_CELLS; r++) {
                 for (let c = 0; c < GRID_CELLS; c++) {
-                    const charge = grid1Charges[r][c];
+                    const netCharge = grid1Charges[r][c];
                     const mesh = grid1.userData.cellFills[r][c];
 
-                    if (Math.abs(charge) < 0.001) {
+                    // Floating point tolerance check for neutral charge
+                    if (Math.abs(netCharge) < 0.01) {
                         mesh.visible = false;
                     } else {
                         mesh.visible = true;
-                        const activeHex = charge > 0 ? hex1 : hex2;
-                        mesh.material.color.setStyle(activeHex);
-                        mesh.material.opacity = Math.min(Math.abs(charge), 1.0);
+
+                        // Net Charge > 0: Pattern 1 wins cell | Net Charge < 0: Pattern 2 wins cell
+                        if (netCharge > 0) {
+                            mesh.material.color.setStyle(hex1);
+                            p1TerritoryCount++;
+                        } else {
+                            mesh.material.color.setStyle(hex2);
+                            p2TerritoryCount++;
+                        }
+
+                        // Opacity strictly maps to the absolute magnitude of net charge
+                        mesh.material.opacity = Math.min(Math.abs(netCharge), 1.0);
                     }
                 }
             }
